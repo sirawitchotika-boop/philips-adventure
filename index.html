@@ -450,6 +450,7 @@
       <div id="settings-menu">
         <button class="menu-row-btn" id="btn-party" type="button">🪩 แสงสีเสียง: ปิด</button>
         <button class="menu-row-btn" id="btn-night" type="button">🌙 โหมดกลางคืน</button>
+        <button class="menu-row-btn" id="btn-holiday" type="button" style="display:none">🎄 เทศกาล: เปิด</button>
         <button class="menu-row-btn" id="btn-music" type="button">🎵 เพลง / แผ่นเสียง</button>
         <button class="menu-row-btn" id="btn-cam-reset" type="button">🎥 รีเซ็ตกล้อง</button>
         <button class="menu-row-btn" id="btn-mute" type="button">🔊 เสียง: เปิด</button>
@@ -1151,12 +1152,15 @@
     const floatingLanterns = [];
 
     function addBoxCollider(cx, cy, cz, sx, sy, sz, climbable = true) {
-      colliders.push({
+      const col = {
         minX: cx - sx / 2, maxX: cx + sx / 2,
         minY: cy - sy / 2, maxY: cy + sy / 2,
         minZ: cz - sz / 2, maxZ: cz + sz / 2,
-        climbable
-      });
+        climbable,
+        disabled: false
+      };
+      colliders.push(col);
+      return col;
     }
 
     function createSolidBox(sx, sy, sz, x, y, z, color, matOpts = {}, addCol = true, blocksCam = false) {
@@ -1590,6 +1594,96 @@
     }
     let partyMode = false;
 
+    // Holiday Decor (auto-on Dec 1 - Jan 7, created once & toggled via .visible)
+    const HOLIDAY_COLORS = ['#c8424f', '#3f7d5c', '#f2c46b'];
+    const snowCount = 120;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPos = new Float32Array(snowCount * 3);
+    const snowSpeed = new Float32Array(snowCount);
+    const snowPhase = new Float32Array(snowCount);
+    for (let i = 0; i < snowCount; i++) {
+      snowPos[i * 3] = (Math.random() - 0.5) * 3.05;
+      snowPos[i * 3 + 1] = (Math.random() - 0.5) * 1.88;
+      snowPos[i * 3 + 2] = 0.012 + Math.random() * 0.008;
+      snowSpeed[i] = 0.28 + Math.random() * 0.36;
+      snowPhase[i] = Math.random() * Math.PI * 2;
+    }
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+    const snowMat = new THREE.PointsMaterial({ color: '#f7fbff', size: 0.065, transparent: true, opacity: 0.88, depthWrite: false });
+    const windowSnow = new THREE.Points(snowGeo, snowMat);
+    windowSnow.visible = false;
+    winGroup.add(windowSnow);
+
+    const snowSillGroup = new THREE.Group();
+    const snowPileMat = new THREE.MeshStandardMaterial({ color: '#f4f8fc', roughness: 0.92 });
+    [[-1.0, 0.38], [-0.42, 0.5], [0.28, 0.44], [0.95, 0.36]].forEach(([sx, sr]) => {
+      const drift = new THREE.Mesh(new THREE.SphereGeometry(sr, 12, 8), snowPileMat);
+      drift.scale.set(1.35, 0.24, 0.26);
+      drift.position.set(sx, -0.96, 0.045);
+      snowSillGroup.add(drift);
+    });
+    snowSillGroup.visible = false;
+    winGroup.add(snowSillGroup);
+
+    const holidayTree = new THREE.Group();
+    holidayTree.position.set(0.0, 0, -4.95);
+    const potMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.19, 0.28, 12),
+      new THREE.MeshStandardMaterial({ color: '#8f6350', roughness: 0.82 })
+    );
+    potMesh.position.y = 0.14;
+    potMesh.castShadow = true; potMesh.receiveShadow = true;
+    holidayTree.add(potMesh);
+    const trunkMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.085, 0.22, 8),
+      new THREE.MeshStandardMaterial({ color: '#5c4034', roughness: 0.9 })
+    );
+    trunkMesh.position.y = 0.34;
+    holidayTree.add(trunkMesh);
+    [
+      { r: 0.46, h: 0.58, y: 0.68, c: '#2f5d47' },
+      { r: 0.37, h: 0.52, y: 1.00, c: '#386c53' },
+      { r: 0.26, h: 0.44, y: 1.28, c: '#437a5f' }
+    ].forEach(tier => {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(tier.r, tier.h, 12),
+        new THREE.MeshStandardMaterial({ color: tier.c, roughness: 0.88 })
+      );
+      cone.position.y = tier.y;
+      cone.castShadow = true; cone.receiveShadow = true;
+      holidayTree.add(cone);
+    });
+    const treeStar = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.095, 0),
+      new THREE.MeshStandardMaterial({ color: '#f5d487', emissive: '#e5a93e', emissiveIntensity: 0.65, roughness: 0.25, metalness: 0.35 })
+    );
+    treeStar.position.y = 1.56;
+    holidayTree.add(treeStar);
+    const ornColors = ['#c8424f', '#f2c46b', '#f7eee6'];
+    const ornGeo = new THREE.SphereGeometry(0.048, 8, 8);
+    const ornSpots = [
+      [0.34, 0.58, 0.16], [-0.30, 0.60, 0.20], [0.06, 0.62, 0.36],
+      [0.24, 0.92, 0.19], [-0.25, 0.94, 0.16], [-0.02, 0.90, -0.28],
+      [0.14, 1.20, 0.15], [-0.15, 1.22, 0.12], [0.0, 1.18, -0.20]
+    ];
+    ornSpots.forEach(([ox, oy, oz], idx) => {
+      const orn = new THREE.Mesh(
+        ornGeo,
+        new THREE.MeshStandardMaterial({ color: ornColors[idx % ornColors.length], roughness: 0.28, metalness: 0.22 })
+      );
+      orn.position.set(ox, oy, oz);
+      holidayTree.add(orn);
+    });
+    holidayTree.visible = false;
+    scene.add(holidayTree);
+    const holidayTreeCollider = addBoxCollider(0.0, 0.78, -4.95, 0.85, 1.56, 0.85, false);
+    holidayTreeCollider.disabled = true;
+
+    function isHolidaySeason(d = new Date()) {
+      return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 7);
+    }
+    let holidayGreeted = false;
+
     // =========================================================
     // 6. ROOM 2: MEMORY GALLERY ROOM
     // =========================================================
@@ -1935,17 +2029,57 @@
         torsoGroup.add(charmBeads);
       }
 
+      let santaHat = null;
+      if (isPhilips) {
+        santaHat = new THREE.Group();
+        santaHat.position.set(0, 0.132, -0.02);
+        santaHat.rotation.x = -0.32;
+        const hatRedMat = new THREE.MeshStandardMaterial({ color: '#c23b47', roughness: 0.72 });
+        const hatTrimMat = new THREE.MeshStandardMaterial({ color: '#f8f2ee', roughness: 0.92 });
+        const brim = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.03, 10, 20), hatTrimMat);
+        brim.rotation.x = Math.PI / 2;
+        santaHat.add(brim);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.108, 0.21, 14), hatRedMat);
+        cone.position.set(0, 0.102, -0.015);
+        cone.rotation.x = -0.24;
+        cone.castShadow = true;
+        santaHat.add(cone);
+        const fold = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), hatRedMat);
+        fold.position.set(0.004, 0.184, -0.044);
+        santaHat.add(fold);
+        const tipCone = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.115, 10), hatRedMat);
+        tipCone.position.set(0.014, 0.168, -0.088);
+        tipCone.rotation.x = -1.92;
+        tipCone.rotation.z = -0.18;
+        santaHat.add(tipCone);
+        const pom = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), hatTrimMat);
+        pom.position.set(0.024, 0.15, -0.145);
+        santaHat.add(pom);
+        santaHat.visible = false;
+        headGroup.add(santaHat);
+      }
+
       const whiskerMat = new THREE.MeshBasicMaterial({ color: '#d8d2c8' });
+      const whiskerGroups = [];
+      const eyes = [];
+      const glints = [];
       [-1, 1].forEach(side => {
+        const wGroup = new THREE.Group();
+        wGroup.position.set(side * 0.072, -0.03, 0.215);
         for (let w = -1; w <= 1; w++) {
           const whisk = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.002, 0.16, 4), whiskerMat);
           whisk.rotation.z = Math.PI / 2 + w * 0.18 * side;
-          whisk.position.set(side * 0.11, -0.03 + w * 0.015, 0.22); headGroup.add(whisk);
+          whisk.position.set(side * 0.038, w * 0.015, 0.005);
+          wGroup.add(whisk);
         }
+        headGroup.add(wGroup);
+        whiskerGroups.push(wGroup);
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), eyeMat);
         eye.position.set(side * 0.098, 0.032, 0.095); headGroup.add(eye);
+        eyes.push(eye);
         const glint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
         glint.position.set(side * 0.112, 0.044, 0.116); headGroup.add(glint);
+        glints.push(glint);
       });
 
       const ears = [];
@@ -1976,7 +2110,11 @@
         segPivot.add(seg); parent.add(segPivot); tailSegments.push(segPivot); parent = segPivot;
       }
 
-      return { root, torsoGroup, headGroup, ears, paws, tailSegments, mouthSnack, charmBow, charmBeads };
+      return {
+        root, torsoGroup, headGroup, ears, paws, tailSegments, mouthSnack,
+        charmBow, charmBeads, santaHat, eyes, glints, whiskerGroups,
+        blinkTimer: 2.5 + Math.random() * 2.5, blinkLeft: 0
+      };
     }
 
     const philips = buildRatMesh(true);
@@ -2539,7 +2677,8 @@
         else holidayPref = null;
 
         const savedCharm = Number.isInteger(data.charm) && data.charm >= 0 && data.charm <= 3 ? data.charm : 0;
-        applyCharmState(savedCharm > 2 ? 0 : savedCharm);
+        const canWearHat = typeof holidayOn === 'function' && holidayOn();
+        applyCharmState(savedCharm === 3 && !canWearHat ? 0 : savedCharm);
 
         updateHud();
       }
@@ -2724,16 +2863,20 @@
       charmState = state;
       philips.charmBow.visible = charmState === 1;
       philips.charmBeads.visible = charmState === 2;
+      if (philips.santaHat) philips.santaHat.visible = charmState === 3;
       btnCharm.classList.toggle('active', charmState > 0);
+      canvas.dataset.charm = String(charmState);
     }
     btnCharm.addEventListener('click', () => {
       Sound.init(); Sound.squeak();
-      applyCharmState((charmState + 1) % 3);
+      const maxOutfits = (typeof holidayOn === 'function' && holidayOn()) ? 4 : 3;
+      applyCharmState((charmState + 1) % maxOutfits);
       saveProgress();
       const names = [
         'ถอดเครื่องประดับแล้ว (ลุคโม่งโจรต้นฉบับ)',
         'ใส่โบว์สีชมพูสุดคิวท์ให้ Philips แล้ว! 🎀',
-        'ใส่สร้อยลูกประคำแดงสไตล์เกียวเมย์ให้ Philips แล้ว! 📿'
+        'ใส่สร้อยลูกประคำแดงสไตล์เกียวเมย์ให้ Philips แล้ว! 📿',
+        'ใส่หมวกซานต้าเทศกาลให้ Philips แล้ว! 🎅'
       ];
       showToast('แต่งตัวน้อง Philips', names[charmState]);
     });
@@ -2777,16 +2920,17 @@
     }
 
     function applyLightingTheme() {
+      const winter = typeof holidayOn === 'function' && holidayOn();
       if (nightMode) {
         scene.background.set('#14101c'); scene.fog.color.set('#16111f');
         hemiLight.color.set('#848bc9'); hemiLight.groundColor.set('#2e2030'); hemiLight.intensity = 0.55;
         sunLight.color.set('#9bb4ff'); sunLight.intensity = 0.42;
-        winGlassMat.color.set('#222a4a'); dustMat.color.set('#a8ffcf'); dustMat.size = 0.12; dustMat.opacity = 0.85;
+        winGlassMat.color.set(winter ? '#1b2540' : '#222a4a'); dustMat.color.set('#a8ffcf'); dustMat.size = 0.12; dustMat.opacity = 0.85;
       } else {
         scene.background.set('#2b2026'); scene.fog.color.set('#30232a');
         hemiLight.color.set('#fff2f6'); hemiLight.groundColor.set('#70525c'); hemiLight.intensity = 0.9;
         sunLight.color.set('#ffe4c4'); sunLight.intensity = 1.15;
-        winGlassMat.color.set('#fff0dc'); dustMat.color.set('#ffe8f0'); dustMat.size = 0.09; dustMat.opacity = 0.55;
+        winGlassMat.color.set(winter ? '#d9e7f5' : '#fff0dc'); dustMat.color.set('#ffe8f0'); dustMat.size = 0.09; dustMat.opacity = 0.55;
       }
     }
 
@@ -2844,6 +2988,7 @@
       if (!gameActive) return; Sound.init();
       if (player.grounded || player.coyoteTimer > 0) {
         player.vel.y = 6.4; player.grounded = false; player.coyoteTimer = 0; player.idleTime = 0;
+        stretchTimer = 0.14; squashTimer = 0;
         spawnPawPuff(player.pos.x, player.pos.y, player.pos.z, 5); Sound.jump();
       }
     }
@@ -2896,6 +3041,37 @@
       applyLightingTheme(); settingsMenu.classList.remove('open');
       saveProgress();
       showToast('บรรยากาศห้อง', nightMode ? 'โหมดกลางคืนดาวระยิบระยับ ✨' : 'โหมดแสงแดดยามบ่ายแสนอบอุ่น ☀️');
+    });
+
+    const btnHoliday = document.getElementById('btn-holiday');
+    function holidayOn() {
+      return isHolidaySeason() && (holidayPref ?? true);
+    }
+    function applyHolidayDecor() {
+      const inSeason = isHolidaySeason();
+      const on = holidayOn();
+      btnHoliday.style.display = inSeason ? '' : 'none';
+      btnHoliday.textContent = on ? '🎄 เทศกาล: เปิด' : '🎄 เทศกาล: ปิด';
+      btnHoliday.classList.toggle('active', on);
+      windowSnow.visible = on;
+      snowSillGroup.visible = on;
+      holidayTree.visible = on;
+      holidayTreeCollider.disabled = !on;
+      canvas.dataset.holiday = on ? 'on' : 'off';
+      canvas.dataset.holidaySeason = inSeason ? 'yes' : 'no';
+      if (!on && charmState === 3) {
+        applyCharmState(0);
+        saveProgress();
+      }
+      applyLightingTheme();
+    }
+    btnHoliday.addEventListener('click', () => {
+      Sound.init(); Sound.click();
+      holidayPref = !holidayOn();
+      applyHolidayDecor();
+      saveProgress();
+      settingsMenu.classList.remove('open');
+      showToast('บรรยากาศเทศกาล 🎄', holidayOn() ? 'เปิดหิมะ ต้นไม้จิ๋ว ไฟเทศกาล และหมวกซานต้าแล้ว!' : 'ปิดการตกแต่งเทศกาลชั่วคราวแล้ว');
     });
 
     const btnMusic = document.getElementById('btn-music');
@@ -2986,6 +3162,12 @@
       gameActive = true;
       qualityState.warmupLeft = 3.0;
       resetQualitySampler();
+      if (holidayOn() && !holidayGreeted) {
+        holidayGreeted = true;
+        setTimeout(() => {
+          showToast('สุขสันต์เทศกาลแห่งความสุข 🎄', 'หิมะตกนอกหน้าต่างแล้ว ลองแตะ 🎀 ใส่หมวกซานต้าให้ Philips ดูสิ!');
+        }, 450);
+      }
     });
     document.getElementById('btn-keep-playing').addEventListener('click', () => {
       Sound.click(); tributeModal.classList.add('hidden'); gameActive = true;
@@ -3004,6 +3186,7 @@
       let best = 0.025;
       for (let i = 0; i < colliders.length; i++) {
         const c = colliders[i];
+        if (c.disabled) continue;
         if (c.climbable && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ && c.maxY <= curY + 0.15) {
           if (c.maxY > best) best = c.maxY;
         }
@@ -3025,6 +3208,7 @@
 
       for (let i = 0; i < colliders.length; i++) {
         const c = colliders[i];
+        if (c.disabled) continue;
         if (!(pos.x + radius > c.minX && pos.x - radius < c.maxX && pos.z + radius > c.minZ && pos.z - radius < c.maxZ)) continue;
         if (c.climbable && prevY >= c.maxY - 0.24 && pos.y <= c.maxY + 0.04 && player.vel.y <= 0.4) {
           if (c.maxY > supportY) supportY = c.maxY;
@@ -3117,6 +3301,41 @@
       camera.lookAt(camState.lookAt);
     }
 
+    const IDLE_MOVES = ['lookAround', 'groom', 'sniff', 'wave'];
+    let currentIdleMove = null;
+    let lastIdleMove = null;
+    let idleMoveTimer = 0;
+    let wasGrounded = true;
+    let squashTimer = 0;
+    let stretchTimer = 0;
+
+    function updateRatBlink(rat, dt) {
+      if (!rat.eyes || !rat.eyes.length) return;
+      if (rat.blinkLeft > 0) {
+        rat.blinkLeft -= dt;
+        const closed = rat.blinkLeft > 0;
+        rat.eyes.forEach(e => { e.scale.y = closed ? 0.1 : 1; });
+        rat.glints.forEach(g => { g.visible = !closed; });
+      } else {
+        rat.blinkTimer -= dt;
+        if (rat.blinkTimer <= 0) {
+          rat.blinkLeft = 0.12;
+          rat.blinkTimer = 2.5 + Math.random() * 2.5;
+          rat.eyes.forEach(e => { e.scale.y = 0.1; });
+          rat.glints.forEach(g => { g.visible = false; });
+        }
+      }
+    }
+
+    function updateRatWhiskers(rat, elapsed, amp, freq) {
+      if (!rat.whiskerGroups || rat.whiskerGroups.length < 2) return;
+      const t = Math.sin(elapsed * freq) * amp + Math.sin(elapsed * freq * 1.73) * (amp * 0.45);
+      rat.whiskerGroups[0].rotation.y = t;
+      rat.whiskerGroups[0].rotation.z = t * 0.4;
+      rat.whiskerGroups[1].rotation.y = -t;
+      rat.whiskerGroups[1].rotation.z = -t * 0.4;
+    }
+
     function animatePhilips(dt, moveMag, elapsed) {
       philips.root.position.copy(player.pos);
       philips.root.rotation.y = player.facing;
@@ -3127,16 +3346,26 @@
       shadowBlob.scale.setScalar(Math.max(0.45, 1.0 - heightAbove * 0.28));
       shadowBlob.material.opacity = Math.max(0.14, 0.42 - heightAbove * 0.14);
 
+      let whiskAmp = 0.045;
+      let whiskFreq = 8.0;
+
       if (moveMag > 0.05 && !player.forceWavePose) {
         player.idleTime = 0;
+        currentIdleMove = null;
+        idleMoveTimer = 0;
+        canvas.dataset.idleMove = 'walk';
         player.walkCycle += dt * (player.dashTimer > 0 ? 20 : 13);
         const s = Math.sin(player.walkCycle);
         philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, 0.08, dt * 10);
         philips.torsoGroup.position.y = 0.22 + Math.abs(s) * 0.04;
+        philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.13, dt * 10);
+        philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.13, dt * 10);
         philips.paws.fl.position.z = 0.16 + s * 0.08; philips.paws.br.position.z = -0.16 + s * 0.08;
         philips.paws.fr.position.z = 0.16 - s * 0.08; philips.paws.bl.position.z = -0.16 - s * 0.08;
         philips.paws.fl.position.y = -0.17; philips.paws.fr.position.y = -0.17;
-        philips.headGroup.rotation.x = Math.sin(player.walkCycle * 2) * 0.04;
+        philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, Math.sin(player.walkCycle * 2) * 0.04, dt * 10);
+        philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, 0, dt * 10);
+        if (player.dashTimer > 0) { whiskAmp = 0.16; whiskFreq = 26.0; }
         player.stepTimer -= dt;
         if (player.grounded && player.stepTimer <= 0) {
           Sound.step(); player.stepTimer = player.dashTimer > 0 ? 0.14 : 0.22;
@@ -3144,26 +3373,126 @@
         }
       } else {
         player.idleTime += dt;
-        if ((player.grounded && player.idleTime > 2.2) || player.forceWavePose) {
+        if (player.forceWavePose) {
+          currentIdleMove = 'wave';
+          canvas.dataset.idleMove = 'wave';
           philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, -0.78, dt * 5);
           philips.torsoGroup.position.y = THREE.MathUtils.lerp(philips.torsoGroup.position.y, 0.30, dt * 5);
           const wave = Math.sin(elapsed * 6.5) * 0.045;
-          philips.paws.fl.position.y = -0.05 + wave; philips.paws.fr.position.y = -0.05 - wave;
-          philips.paws.fl.position.z = 0.22; philips.paws.fr.position.z = 0.22;
-          philips.headGroup.rotation.x = 0.45 + Math.sin(elapsed * 3) * 0.06;
+          philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.13, dt * 8);
+          philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.13, dt * 8);
+          philips.paws.fl.position.y = THREE.MathUtils.lerp(philips.paws.fl.position.y, -0.05 + wave, dt * 10);
+          philips.paws.fr.position.y = THREE.MathUtils.lerp(philips.paws.fr.position.y, -0.05 - wave, dt * 10);
+          philips.paws.fl.position.z = THREE.MathUtils.lerp(philips.paws.fl.position.z, 0.22, dt * 10);
+          philips.paws.fr.position.z = THREE.MathUtils.lerp(philips.paws.fr.position.z, 0.22, dt * 10);
+          philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, 0.45 + Math.sin(elapsed * 3) * 0.06, dt * 8);
+          philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, 0, dt * 8);
+        } else if (player.grounded && player.idleTime > 2.2) {
+          idleMoveTimer -= dt;
+          if (!currentIdleMove || idleMoveTimer <= 0) {
+            const choices = IDLE_MOVES.filter(m => m !== lastIdleMove);
+            currentIdleMove = choices[Math.floor(Math.random() * choices.length)];
+            lastIdleMove = currentIdleMove;
+            idleMoveTimer = 2.5 + Math.random() * 1.5;
+          }
+          canvas.dataset.idleMove = currentIdleMove;
+
+          if (currentIdleMove === 'lookAround') {
+            philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, -0.76, dt * 5);
+            philips.torsoGroup.position.y = THREE.MathUtils.lerp(philips.torsoGroup.position.y, 0.30, dt * 5);
+            philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.11, dt * 8);
+            philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.11, dt * 8);
+            philips.paws.fl.position.y = THREE.MathUtils.lerp(philips.paws.fl.position.y, -0.07, dt * 8);
+            philips.paws.fr.position.y = THREE.MathUtils.lerp(philips.paws.fr.position.y, -0.07, dt * 8);
+            philips.paws.fl.position.z = THREE.MathUtils.lerp(philips.paws.fl.position.z, 0.21, dt * 8);
+            philips.paws.fr.position.z = THREE.MathUtils.lerp(philips.paws.fr.position.z, 0.21, dt * 8);
+            philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, 0.42 + Math.sin(elapsed * 2.1) * 0.05, dt * 6);
+            philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, Math.sin(elapsed * 1.8) * 0.42, dt * 5);
+          } else if (currentIdleMove === 'groom') {
+            philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, -0.72, dt * 5);
+            philips.torsoGroup.position.y = THREE.MathUtils.lerp(philips.torsoGroup.position.y, 0.29, dt * 5);
+            const gL = elapsed * 10.5;
+            const gR = elapsed * 10.5 + Math.PI * 0.85;
+            philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.065 + Math.cos(gL) * 0.025, dt * 14);
+            philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.065 - Math.cos(gR) * 0.025, dt * 14);
+            philips.paws.fl.position.y = THREE.MathUtils.lerp(philips.paws.fl.position.y, 0.02 + Math.sin(gL) * 0.045, dt * 14);
+            philips.paws.fr.position.y = THREE.MathUtils.lerp(philips.paws.fr.position.y, 0.02 + Math.sin(gR) * 0.045, dt * 14);
+            philips.paws.fl.position.z = THREE.MathUtils.lerp(philips.paws.fl.position.z, 0.26, dt * 12);
+            philips.paws.fr.position.z = THREE.MathUtils.lerp(philips.paws.fr.position.z, 0.26, dt * 12);
+            philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, 0.58 + Math.sin(elapsed * 10.5) * 0.08, dt * 10);
+            philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, Math.sin(elapsed * 5.2) * 0.08, dt * 8);
+            whiskAmp = 0.08; whiskFreq = 16.0;
+          } else if (currentIdleMove === 'sniff') {
+            philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, 0.14, dt * 7);
+            philips.torsoGroup.position.y = THREE.MathUtils.lerp(philips.torsoGroup.position.y, 0.20, dt * 7);
+            philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.13, dt * 8);
+            philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.13, dt * 8);
+            philips.paws.fl.position.y = THREE.MathUtils.lerp(philips.paws.fl.position.y, -0.17, dt * 8);
+            philips.paws.fr.position.y = THREE.MathUtils.lerp(philips.paws.fr.position.y, -0.17, dt * 8);
+            philips.paws.fl.position.z = THREE.MathUtils.lerp(philips.paws.fl.position.z, 0.16, dt * 8);
+            philips.paws.fr.position.z = THREE.MathUtils.lerp(philips.paws.fr.position.z, 0.16, dt * 8);
+            philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, 0.22 + Math.sin(elapsed * 12) * 0.12, dt * 12);
+            philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, Math.sin(elapsed * 3.1) * 0.24, dt * 6);
+            whiskAmp = 0.18; whiskFreq = 28.0;
+          } else {
+            // wave
+            philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, -0.78, dt * 5);
+            philips.torsoGroup.position.y = THREE.MathUtils.lerp(philips.torsoGroup.position.y, 0.30, dt * 5);
+            const wave = Math.sin(elapsed * 6.5) * 0.045;
+            philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.13, dt * 8);
+            philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.13, dt * 8);
+            philips.paws.fl.position.y = THREE.MathUtils.lerp(philips.paws.fl.position.y, -0.05 + wave, dt * 10);
+            philips.paws.fr.position.y = THREE.MathUtils.lerp(philips.paws.fr.position.y, -0.05 - wave, dt * 10);
+            philips.paws.fl.position.z = THREE.MathUtils.lerp(philips.paws.fl.position.z, 0.22, dt * 10);
+            philips.paws.fr.position.z = THREE.MathUtils.lerp(philips.paws.fr.position.z, 0.22, dt * 10);
+            philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, 0.45 + Math.sin(elapsed * 3) * 0.06, dt * 8);
+            philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, 0, dt * 8);
+          }
         } else {
+          currentIdleMove = null;
+          canvas.dataset.idleMove = 'stand';
           philips.torsoGroup.rotation.x = THREE.MathUtils.lerp(philips.torsoGroup.rotation.x, 0, dt * 8);
           philips.torsoGroup.position.y = 0.22 + Math.sin(elapsed * 3.5) * 0.008;
-          philips.paws.fl.position.y = -0.17; philips.paws.fr.position.y = -0.17;
-          philips.paws.fl.position.z = 0.16; philips.paws.fr.position.z = 0.16;
-          philips.headGroup.rotation.x = Math.sin(elapsed * 4) * 0.04;
+          philips.paws.fl.position.x = THREE.MathUtils.lerp(philips.paws.fl.position.x, -0.13, dt * 8);
+          philips.paws.fr.position.x = THREE.MathUtils.lerp(philips.paws.fr.position.x, 0.13, dt * 8);
+          philips.paws.fl.position.y = THREE.MathUtils.lerp(philips.paws.fl.position.y, -0.17, dt * 8);
+          philips.paws.fr.position.y = THREE.MathUtils.lerp(philips.paws.fr.position.y, -0.17, dt * 8);
+          philips.paws.fl.position.z = THREE.MathUtils.lerp(philips.paws.fl.position.z, 0.16, dt * 8);
+          philips.paws.fr.position.z = THREE.MathUtils.lerp(philips.paws.fr.position.z, 0.16, dt * 8);
+          philips.headGroup.rotation.x = THREE.MathUtils.lerp(philips.headGroup.rotation.x, Math.sin(elapsed * 4) * 0.04, dt * 8);
+          philips.headGroup.rotation.y = THREE.MathUtils.lerp(philips.headGroup.rotation.y, 0, dt * 8);
         }
       }
 
+      // Landing squash & jump stretch
+      let targetSX = 1, targetSY = 1, targetSZ = 1;
+      if (squashTimer > 0) {
+        squashTimer = Math.max(0, squashTimer - dt);
+        const k = squashTimer / 0.18;
+        targetSX = 1 + 0.15 * k;
+        targetSY = 1 - 0.20 * k;
+        targetSZ = 1 + 0.15 * k;
+      } else if (stretchTimer > 0) {
+        stretchTimer = Math.max(0, stretchTimer - dt);
+        const k = stretchTimer / 0.14;
+        targetSX = 1 - 0.08 * k;
+        targetSY = 1 + 0.12 * k;
+        targetSZ = 1 - 0.08 * k;
+      }
+      philips.torsoGroup.scale.set(
+        THREE.MathUtils.lerp(philips.torsoGroup.scale.x, targetSX, Math.min(1, dt * 22)),
+        THREE.MathUtils.lerp(philips.torsoGroup.scale.y, targetSY, Math.min(1, dt * 22)),
+        THREE.MathUtils.lerp(philips.torsoGroup.scale.z, targetSZ, Math.min(1, dt * 22))
+      );
+
+      updateRatBlink(philips, dt);
+      updateRatWhiskers(philips, elapsed, whiskAmp, whiskFreq);
+
       const sway = Math.sin(elapsed * (moveMag > 0.05 ? 11 : 2.6)) * (moveMag > 0.05 ? 0.18 : 0.06);
       philips.tailSegments.forEach((seg, idx) => { seg.rotation.y = sway * (1 + idx * 0.22); });
-      philips.ears[0].rotation.z = -0.35 + Math.sin(elapsed * 5.2) * 0.04;
-      philips.ears[1].rotation.z = 0.35 - Math.sin(elapsed * 4.7) * 0.04;
+      const earPerk = currentIdleMove === 'lookAround' ? 0.08 : 0;
+      philips.ears[0].rotation.z = -0.35 - earPerk + Math.sin(elapsed * 5.2) * 0.04;
+      philips.ears[1].rotation.z = 0.35 + earPerk - Math.sin(elapsed * 4.7) * 0.04;
     }
 
     function animateOwner(dt, elapsed) {
@@ -3237,10 +3566,32 @@
         });
       } else {
         discoBallMat.emissiveIntensity = 0.12;
+        const festive = holidayOn();
         fairyBulbs.forEach((b, idx) => {
-          b.material.emissive.set('#ffcf70');
-          b.material.emissiveIntensity = 0.35 + Math.sin(elapsed * 2.2 + idx) * 0.18;
+          if (festive) {
+            b.material.emissive.set(HOLIDAY_COLORS[idx % HOLIDAY_COLORS.length]);
+            b.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 2.6 + idx * 0.9) * 0.25;
+          } else {
+            b.material.emissive.set('#ffcf70');
+            b.material.emissiveIntensity = 0.35 + Math.sin(elapsed * 2.2 + idx) * 0.18;
+          }
         });
+      }
+
+      if (windowSnow.visible) {
+        const arr = snowGeo.attributes.position.array;
+        for (let i = 0; i < snowCount; i++) {
+          arr[i * 3 + 1] -= snowSpeed[i] * dt;
+          arr[i * 3] += Math.sin(elapsed * 0.9 + snowPhase[i]) * 0.08 * dt;
+          if (arr[i * 3 + 1] < -0.94) {
+            arr[i * 3 + 1] = 0.94;
+            arr[i * 3] = (Math.random() - 0.5) * 3.05;
+          }
+          if (arr[i * 3] > 1.54) arr[i * 3] = -1.54;
+          if (arr[i * 3] < -1.54) arr[i * 3] = 1.54;
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+        treeStar.rotation.y += dt * 1.2;
       }
 
       buddyRats.forEach(b => {
@@ -3248,6 +3599,8 @@
         b.rat.root.position.y = b.baseY + hop;
         b.rat.torsoGroup.position.y = 0.22 + Math.sin(elapsed * 2.8 + b.phase) * 0.012;
         b.rat.headGroup.rotation.y = Math.sin(elapsed * 1.4 + b.phase) * 0.18;
+        updateRatBlink(b.rat, dt);
+        updateRatWhiskers(b.rat, elapsed + b.phase, 0.04, 7.5);
       });
       animateOwner(dt, elapsed);
 
@@ -3298,8 +3651,16 @@
 
         player.vel.y -= 17.5 * dt;
         const prevX = player.pos.x, prevY = player.pos.y;
+        const preLandingVy = player.vel.y;
         player.pos.x += player.vel.x * dt; player.pos.y += player.vel.y * dt; player.pos.z += player.vel.z * dt;
         player.grounded = resolveCollisions(player.pos, prevX, prevY, player.radius, player.height);
+        if (!wasGrounded && player.grounded && preLandingVy < -3) {
+          squashTimer = 0.18;
+          stretchTimer = 0;
+          const landSurfY = getSurfaceYBelow(player.pos.x, player.pos.z, player.pos.y);
+          spawnPawPuff(player.pos.x, landSurfY + 0.05, player.pos.z, preLandingVy < -7 ? 6 : 3);
+        }
+        wasGrounded = player.grounded;
         updatePushables(dt);
         updateMiniGame(dt);
 
@@ -3401,6 +3762,7 @@
       resetPlayerAndToys();
       buildCollectibles();
       loadProgress();
+      applyHolidayDecor();
       applyLightingTheme();
       updateStartScreenProgress();
       if (savedNotes.length > 0) savedNotes.slice(-3).forEach(() => spawnFloatingLantern(galCX, 1.0 + Math.random() * 2.5, 0));
