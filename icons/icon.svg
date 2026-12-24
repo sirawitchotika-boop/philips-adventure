@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="38%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#ffd9e3"/>
+      <stop offset="55%" stop-color="#f497a9"/>
+      <stop offset="100%" stop-color="#d8738b"/>
+    </radialGradient>
+    <radialGradient id="hood" cx="44%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#62646f"/>
+      <stop offset="65%" stop-color="#4b4c54"/>
+      <stop offset="100%" stop-color="#33343b"/>
+    </radialGradient>
+    <radialGradient id="cheek" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#fffaf5"/>
+      <stop offset="100%" stop-color="#e9dfd5"/>
+    </radialGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#5a2434" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- Pink circle backdrop -->
+  <circle cx="256" cy="256" r="244" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="230" fill="none" stroke="#fff4f7" stroke-opacity="0.45" stroke-width="5"/>
+
+  <!-- Subtle sparkles -->
+  <path d="M90 100 l5 12 12 5 -12 5 -5 12 -5-12 -12-5 12-5z" fill="#fff7da" opacity="0.92"/>
+  <path d="M424 102 l4 10 10 4 -10 4 -4 10 -4-10 -10-4 10-4z" fill="#fff7da" opacity="0.88"/>
+  <circle cx="116" cy="390" r="6" fill="#fff5f8" opacity="0.55"/>
+  <circle cx="404" cy="378" r="8" fill="#fff5f8" opacity="0.5"/>
+
+  <!-- Philips head group -->
+  <g filter="url(#softShadow)">
+    <!-- Ears -->
+    <g transform="translate(148 168) rotate(-28)">
+      <ellipse cx="0" cy="0" rx="58" ry="68" fill="#e9b1ab"/>
+      <ellipse cx="4" cy="6" rx="38" ry="46" fill="#f7c8c6"/>
+    </g>
+    <g transform="translate(364 168) rotate(28)">
+      <ellipse cx="0" cy="0" rx="58" ry="68" fill="#e9b1ab"/>
+      <ellipse cx="-4" cy="6" rx="38" ry="46" fill="#f7c8c6"/>
+    </g>
+
+    <!-- Cream shoulders/chest -->
+    <ellipse cx="256" cy="392" rx="136" ry="74" fill="url(#cheek)"/>
+    <!-- Gray hood stripe accent -->
+    <ellipse cx="256" cy="356" rx="76" ry="42" fill="#4b4c54"/>
+
+    <!-- Hooded head -->
+    <ellipse cx="256" cy="264" rx="136" ry="124" fill="url(#hood)"/>
+    <!-- Subtle head highlight -->
+    <ellipse cx="232" cy="186" rx="68" ry="26" fill="#777985" opacity="0.32" transform="rotate(-10 232 186)"/>
+
+    <!-- Lower cheeks / snout patch -->
+    <ellipse cx="256" cy="316" rx="86" ry="56" fill="url(#cheek)"/>
+    <!-- Cute hooded point between eyes -->
+    <path d="M204 268 Q256 322 308 268 Q284 252 256 260 Q228 252 204 268Z" fill="#4b4c54"/>
+
+    <!-- Eyes -->
+    <g>
+      <circle cx="196" cy="250" r="24" fill="#121216"/>
+      <circle cx="204" cy="242" r="8.5" fill="#ffffff"/>
+      <circle cx="188" cy="259" r="3.8" fill="#ffffff" opacity="0.8"/>
+
+      <circle cx="316" cy="250" r="24" fill="#121216"/>
+      <circle cx="324" cy="242" r="8.5" fill="#ffffff"/>
+      <circle cx="308" cy="259" r="3.8" fill="#ffffff" opacity="0.8"/>
+    </g>
+
+    <!-- Rosy cheeks -->
+    <ellipse cx="174" cy="296" rx="20" ry="11" fill="#f497a9" opacity="0.55"/>
+    <ellipse cx="338" cy="296" rx="20" ry="11" fill="#f497a9" opacity="0.55"/>
+
+    <!-- Whiskers -->
+    <g stroke="#d8d2c8" stroke-width="5" stroke-linecap="round" fill="none">
+      <path d="M180 306 L112 292"/>
+      <path d="M176 318 L108 320"/>
+      <path d="M182 330 L118 348"/>
+      <path d="M332 306 L400 292"/>
+      <path d="M336 318 L404 320"/>
+      <path d="M330 330 L394 348"/>
+    </g>
+
+    <!-- Nose & tiny smile -->
+    <ellipse cx="256" cy="306" rx="22" ry="16" fill="#eb9aa1"/>
+    <ellipse cx="249" cy="300" rx="7" ry="4" fill="#ffd6dc" opacity="0.85"/>
+    <path d="M236 326 Q246 338 256 326 Q266 338 276 326" stroke="#6c4d52" stroke-width="5" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

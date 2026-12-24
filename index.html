@@ -4,7 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Philips (โม่งโจร)'s Adventure</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1e171b" />
+  <link rel="icon" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <style>
     :root {
       --bg: #1e171b;
@@ -395,6 +399,15 @@
     }
     .secondary-btn:active { transform: scale(0.95); }
     .dark-secondary { background: #efe5e8; color: #36252c; border: 1px solid #d9c3ca; }
+    .progress-summary {
+      margin: 0 0 12px; padding: 6px 14px; display: inline-block;
+      border-radius: 999px; font-size: 13px; font-weight: 700;
+      background: rgba(255, 224, 150, 0.14);
+      border: 1px solid rgba(246, 185, 91, 0.42);
+      color: #ffe8a6;
+    }
+    .progress-summary.hidden { display: none; }
+    .menu-row-btn.danger { color: #ffb3c1; }
 
     @media (max-width: 580px) {
       .pill { padding: 6px 9px; font-size: 12px; }
@@ -441,6 +454,7 @@
         <button class="menu-row-btn" id="btn-cam-reset" type="button">🎥 รีเซ็ตกล้อง</button>
         <button class="menu-row-btn" id="btn-mute" type="button">🔊 เสียง: เปิด</button>
         <button class="menu-row-btn" id="btn-help" type="button">❓ วิธีเล่น</button>
+        <button class="menu-row-btn danger" id="btn-reset-progress" type="button">🔄 เริ่มเก็บใหม่</button>
       </div>
     </div>
   </div>
@@ -507,6 +521,7 @@
           แตะ 📷 ด้านบน กดชัตเตอร์ 📸 เซฟรูปได้เลย
         </div>
       </div>
+      <div class="progress-summary hidden" id="start-progress-summary"></div>
       <div class="btn-row">
         <button class="primary-btn" id="btn-play" type="button">เริ่มผจญภัย</button>
       </div>
@@ -591,6 +606,21 @@
       <div class="btn-row">
         <button class="primary-btn" id="btn-keep-playing" type="button">เดินเล่นต่อ</button>
         <button class="secondary-btn" id="btn-replay" type="button">เล่นใหม่อีกครั้ง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Progress Confirm Modal -->
+  <div class="overlay hidden" id="reset-confirm-modal">
+    <div class="modal-card">
+      <div class="badge">🔄 เริ่มเก็บใหม่</div>
+      <h1>ล้างเฉพาะขนมกับดาว?</h1>
+      <p>
+        จะรีเซ็ตเฉพาะขนมและดาวความทรงจำเพื่อเดินเก็บใหม่อีกรอบ ส่วนข้อความโคมความทรงจำ สถิติรับขนมสูงสุด ชุดของน้อง และการตั้งค่าจะยังอยู่ครบ
+      </p>
+      <div class="btn-row">
+        <button class="primary-btn" id="btn-confirm-reset" type="button">ยืนยันเริ่มใหม่</button>
+        <button class="secondary-btn" id="btn-cancel-reset" type="button">ยกเลิก</button>
       </div>
     </div>
   </div>
@@ -701,12 +731,23 @@
         this.musicMode = mode;
         this.musicOn = mode > 0;
         if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
-        if (this.musicOn) {
+        if (this.musicOn && !document.hidden) {
           const interval = mode === 2 ? 230 : (mode === 1 ? 520 : 680);
           this.playMusicNote();
           this.musicTimer = setInterval(() => this.playMusicNote(), interval);
         }
         return this.musicOn;
+      },
+      pauseAll() {
+        if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; }
+        if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+      },
+      resumeAll() {
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        if (this.musicOn && !this.musicTimer && this.ctx) {
+          const interval = this.musicMode === 2 ? 230 : (this.musicMode === 1 ? 520 : 680);
+          this.musicTimer = setInterval(() => this.playMusicNote(), interval);
+        }
       },
       toggleMusic() {
         return this.setMusicMode(this.musicOn ? 0 : 1);
@@ -980,7 +1021,7 @@
     // 3. SCENE & RENDERER
     // =========================================================
     const canvas = document.getElementById('game-canvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
@@ -1007,6 +1048,77 @@
     sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
     sunLight.shadow.bias = -0.0008;
     scene.add(sunLight);
+
+    const QUALITY_TIERS = [
+      { name: 'high', maxDpr: 2, shadows: true, shadowSize: 1024, shadowType: THREE.PCFSoftShadowMap },
+      { name: 'medium', maxDpr: 1.5, shadows: true, shadowSize: 512, shadowType: THREE.PCFShadowMap },
+      { name: 'low', maxDpr: 1.0, shadows: false, shadowSize: 512, shadowType: THREE.BasicShadowMap }
+    ];
+    const qualityState = {
+      tier: 0,
+      warmupLeft: 3.0,
+      sampleTime: 0,
+      sampleFrames: 0,
+      lowStreak: 0,
+      highStreak: 0,
+      upgradedOnce: false
+    };
+    function applyQualityTier(nextTier) {
+      const clamped = Math.max(0, Math.min(QUALITY_TIERS.length - 1, nextTier));
+      qualityState.tier = clamped;
+      const cfg = QUALITY_TIERS[clamped];
+      const dpr = Math.min(window.devicePixelRatio || 1, cfg.maxDpr);
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+      sunLight.castShadow = cfg.shadows;
+      renderer.shadowMap.enabled = cfg.shadows;
+      if (cfg.shadows) {
+        renderer.shadowMap.type = cfg.shadowType;
+        sunLight.shadow.mapSize.set(cfg.shadowSize, cfg.shadowSize);
+        renderer.shadowMap.needsUpdate = true;
+      }
+      canvas.dataset.quality = cfg.name;
+    }
+    canvas.dataset.quality = 'high';
+    function resetQualitySampler() {
+      qualityState.sampleTime = 0;
+      qualityState.sampleFrames = 0;
+      qualityState.lowStreak = 0;
+      qualityState.highStreak = 0;
+    }
+    function updateQualityScaler(rawDt) {
+      if (!gameActive || document.hidden) return;
+      if (qualityState.warmupLeft > 0) { qualityState.warmupLeft -= rawDt; return; }
+      qualityState.sampleTime += rawDt;
+      qualityState.sampleFrames++;
+      if (qualityState.sampleTime < 2.0) return;
+      const avgFps = qualityState.sampleFrames / qualityState.sampleTime;
+      qualityState.sampleTime = 0;
+      qualityState.sampleFrames = 0;
+      if (avgFps < 45) {
+        qualityState.lowStreak++;
+        qualityState.highStreak = 0;
+        if (qualityState.lowStreak >= 2 && qualityState.tier < QUALITY_TIERS.length - 1) {
+          applyQualityTier(qualityState.tier + 1);
+          qualityState.lowStreak = 0;
+        }
+      } else if (avgFps > 58) {
+        qualityState.highStreak++;
+        qualityState.lowStreak = 0;
+        if (qualityState.highStreak >= 5 && qualityState.tier > 0 && !qualityState.upgradedOnce) {
+          applyQualityTier(qualityState.tier - 1);
+          qualityState.upgradedOnce = true;
+          qualityState.highStreak = 0;
+        }
+      } else {
+        qualityState.lowStreak = 0;
+        qualityState.highStreak = 0;
+      }
+    }
 
     const deskLampLight = new THREE.PointLight('#ffbe78', 1.4, 7.5, 1.6);
     deskLampLight.position.set(4.5, 2.75, -3.5);
@@ -2050,6 +2162,7 @@
       miniGame.drops.push({ mesh, ring, type, vx, vy, vz, landed: false, groundLife: 1.5 });
     }
 
+    const _mgCheckVec = new THREE.Vector3();
     function updateMiniGame(dt) {
       if (!miniGame.active) return;
       miniGame.timeLeft -= dt;
@@ -2078,7 +2191,8 @@
         }
 
         // Check catch by Philips!
-        const dist = dr.mesh.position.distanceTo(new THREE.Vector3(player.pos.x, player.pos.y + 0.24, player.pos.z));
+        _mgCheckVec.set(player.pos.x, player.pos.y + 0.24, player.pos.z);
+        const dist = dr.mesh.position.distanceTo(_mgCheckVec);
         if (dist < 0.72) {
           if (dr.type === 'tissue') {
             miniGame.score = Math.max(0, miniGame.score - 1);
@@ -2255,7 +2369,7 @@
         pos: new THREE.Vector3(1.6, 0.2, 2.0), radius: 1.15,
         action() {
           Sound.squeak();
-          if (!slipperLooted) { slipperLooted = true; spawnSnack(1.9, 0.45, 2.55, 'seed'); showToast('สลิปเปอร์นุ่มๆ 🥿', 'Philips มุดเข้าไปคุ้ยจนเจอเมล็ดทานตะวันที่ซ่อนไว้!'); }
+          if (!slipperLooted) { slipperLooted = true; spawnSnack(1.9, 0.45, 2.55, 'seed', 10); saveProgress(); showToast('สลิปเปอร์นุ่มๆ 🥿', 'Philips มุดเข้าไปคุ้ยจนเจอเมล็ดทานตะวันที่ซ่อนไว้!'); }
           else showToast('สลิปเปอร์นุ่มๆ 🥿', 'ข้างในอุ่นสบาย เหมาะเป็นที่ซ่อนตัวของเจ้าโม่งโจรเลย');
         }
       },
@@ -2264,7 +2378,7 @@
         pos: new THREE.Vector3(4.85, 1.25, 3.5), radius: 1.15,
         action() {
           Sound.squeak(); tissuePuff.scale.set(1.25, 1.35, 1.25); setTimeout(() => tissuePuff.scale.set(1, 1, 1), 220);
-          if (!tissueRustled) { tissueRustled = true; showToast('กล่องทิชชู่ 🧻', 'แกรกๆ! Philips ดึงทิชชู่นุ่มๆ ออกมาเตรียมทำรังนอน'); }
+          if (!tissueRustled) { tissueRustled = true; saveProgress(); showToast('กล่องทิชชู่ 🧻', 'แกรกๆ! Philips ดึงทิชชู่นุ่มๆ ออกมาเตรียมทำรังนอน'); }
           else showToast('กล่องทิชชู่ 🧻', 'รังทิชชู่นุ่มฟูพร้อมนอนเต็มที่แล้ว!');
         }
       },
@@ -2293,13 +2407,19 @@
 
     const TOTAL_SNACKS = 10, TOTAL_STARS = 5;
     let collectedSnacks = 0, collectedStars = 0, tributeShown = false;
+    const PROGRESS_KEY = 'philips_progress_v1';
+    const collectedSnackIds = new Set();
+    const collectedStarIds = new Set();
+    let savedMusicMode = 0;
+    let holidayPref = null;
+    let progressLoaded = false;
 
-    function spawnSnack(x, y, z, kind = 'seed') {
+    function spawnSnack(x, y, z, kind = 'seed', idx = -1) {
       const m = new THREE.Mesh(kind === 'cheese' ? snackGeoCheese : snackGeoSeed, kind === 'cheese' ? snackMatCheese : snackMatSeed);
       m.position.set(x, y, z); m.castShadow = true; scene.add(m);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.24, 16), new THREE.MeshBasicMaterial({ color: '#ffe07d', side: THREE.DoubleSide, transparent: true, opacity: 0.35 }));
       ring.rotation.x = -Math.PI / 2; ring.position.set(x, y - 0.16, z); scene.add(ring);
-      snacks.push({ mesh: m, ring, baseY: y, collected: false, phase: Math.random() * 6.28 });
+      snacks.push({ idx, mesh: m, ring, baseY: y, collected: false, phase: Math.random() * 6.28 });
     }
 
     const initialSnacks = [
@@ -2323,17 +2443,128 @@
     function buildCollectibles() {
       snacks.forEach(s => { scene.remove(s.mesh); scene.remove(s.ring); }); snacks.length = 0;
       memoryStars.forEach(st => { scene.remove(st.mesh); scene.remove(st.halo); }); memoryStars.length = 0;
+      collectedSnackIds.clear();
+      collectedStarIds.clear();
       collectedSnacks = 0; collectedStars = 0; tributeShown = false;
       slipperLooted = false; tissueRustled = false; carryingSnack = false;
       philips.mouthSnack.visible = false;
-      initialSnacks.forEach(([x, y, z, k]) => spawnSnack(x, y, z, k));
-      MEMORY_DATA.forEach(md => {
+      initialSnacks.forEach(([x, y, z, k], idx) => spawnSnack(x, y, z, k, idx));
+      MEMORY_DATA.forEach((md, idx) => {
         const mesh = new THREE.Mesh(starGeo, starMat); mesh.position.set(md.pos[0], md.pos[1], md.pos[2]); scene.add(mesh);
         const halo = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.34, 20), new THREE.MeshBasicMaterial({ color: '#ffe588', side: THREE.DoubleSide, transparent: true, opacity: 0.55 }));
         halo.rotation.x = -Math.PI / 2; halo.position.set(md.pos[0], md.pos[1] - 0.22, md.pos[2]); scene.add(halo);
-        memoryStars.push({ mesh, halo, baseY: md.pos[1], title: md.title, text: md.text, collected: false });
+        memoryStars.push({ idx, mesh, halo, baseY: md.pos[1], title: md.title, text: md.text, collected: false });
       });
       updateHud();
+    }
+
+    function saveProgress() {
+      if (!progressLoaded) return;
+      try {
+        const payload = {
+          v: 1,
+          snacks: Array.from(collectedSnackIds).sort((a, b) => a - b),
+          stars: Array.from(collectedStarIds).sort((a, b) => a - b),
+          slipperLooted: !!slipperLooted,
+          tissueRustled: !!tissueRustled,
+          tributeShown: !!tributeShown,
+          charm: charmState,
+          night: !!nightMode,
+          muted: !!Sound.muted,
+          musicMode: savedMusicMode,
+          holiday: holidayPref
+        };
+        localStorage.setItem(PROGRESS_KEY, JSON.stringify(payload));
+      } catch (e) {}
+    }
+
+    function loadProgress() {
+      let data = null;
+      try {
+        const raw = localStorage.getItem(PROGRESS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && parsed.v === 1) data = parsed;
+        }
+      } catch (e) {}
+      if (data) {
+        slipperLooted = !!data.slipperLooted;
+        tissueRustled = !!data.tissueRustled;
+        tributeShown = !!data.tributeShown;
+
+        const savedSnackList = Array.isArray(data.snacks)
+          ? data.snacks.filter(n => Number.isInteger(n) && n >= 0 && n <= 10)
+          : [];
+        savedSnackList.forEach(id => collectedSnackIds.add(id));
+
+        if (slipperLooted && !collectedSnackIds.has(10)) {
+          spawnSnack(1.9, 0.45, 2.55, 'seed', 10);
+        }
+        snacks.forEach(s => {
+          if (s.idx >= 0 && collectedSnackIds.has(s.idx)) {
+            s.collected = true;
+            s.mesh.visible = false;
+            s.ring.visible = false;
+          }
+        });
+        collectedSnacks = collectedSnackIds.size;
+
+        const savedStarList = Array.isArray(data.stars)
+          ? data.stars.filter(n => Number.isInteger(n) && n >= 0 && n < MEMORY_DATA.length)
+          : [];
+        savedStarList.forEach(id => collectedStarIds.add(id));
+        memoryStars.forEach(st => {
+          if (collectedStarIds.has(st.idx)) {
+            st.collected = true;
+            st.mesh.visible = false;
+            st.halo.visible = false;
+          }
+        });
+        collectedStars = collectedStarIds.size;
+
+        nightMode = !!data.night;
+        btnNight.textContent = nightMode ? '☀️ โหมดกลางวัน' : '🌙 โหมดกลางคืน';
+        btnNight.classList.toggle('active', nightMode);
+
+        Sound.muted = !!data.muted;
+        btnMute.textContent = Sound.muted ? '🔇 เสียง: ปิด' : '🔊 เสียง: เปิด';
+
+        const modeNum = Number.isInteger(data.musicMode) && data.musicMode >= 0 && data.musicMode <= 3 ? data.musicMode : 0;
+        savedMusicMode = modeNum;
+        Sound.musicMode = modeNum;
+        Sound.musicOn = modeNum > 0;
+        syncMusicButton();
+
+        if (typeof data.holiday === 'boolean') holidayPref = data.holiday;
+        else holidayPref = null;
+
+        const savedCharm = Number.isInteger(data.charm) && data.charm >= 0 && data.charm <= 3 ? data.charm : 0;
+        applyCharmState(savedCharm > 2 ? 0 : savedCharm);
+
+        updateHud();
+      }
+      progressLoaded = true;
+    }
+
+    function updateStartScreenProgress() {
+      const summaryEl = document.getElementById('start-progress-summary');
+      const playBtn = document.getElementById('btn-play');
+      const hasProgress = collectedSnacks > 0 || collectedStars > 0 || slipperLooted || tissueRustled;
+      if (hasProgress) {
+        playBtn.textContent = 'เล่นต่อ';
+        summaryEl.textContent = `🌻 ${Math.min(collectedSnacks, TOTAL_SNACKS)}/${TOTAL_SNACKS} • ✨ ${collectedStars}/${TOTAL_STARS}`;
+        summaryEl.classList.remove('hidden');
+      } else {
+        playBtn.textContent = 'เริ่มผจญภัย';
+        summaryEl.classList.add('hidden');
+      }
+    }
+
+    function resetCollectibleProgress() {
+      resetPlayerAndToys();
+      buildCollectibles();
+      saveProgress();
+      updateStartScreenProgress();
     }
 
     const sniffRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.32, 32), new THREE.MeshBasicMaterial({ color: '#ffdf85', side: THREE.DoubleSide, transparent: true, opacity: 0 }));
@@ -2489,12 +2720,16 @@
 
     let charmState = 0;
     const btnCharm = document.getElementById('btn-charm');
-    btnCharm.addEventListener('click', () => {
-      Sound.init(); Sound.squeak();
-      charmState = (charmState + 1) % 3;
+    function applyCharmState(state) {
+      charmState = state;
       philips.charmBow.visible = charmState === 1;
       philips.charmBeads.visible = charmState === 2;
       btnCharm.classList.toggle('active', charmState > 0);
+    }
+    btnCharm.addEventListener('click', () => {
+      Sound.init(); Sound.squeak();
+      applyCharmState((charmState + 1) % 3);
+      saveProgress();
       const names = [
         'ถอดเครื่องประดับแล้ว (ลุคโม่งโจรต้นฉบับ)',
         'ใส่โบว์สีชมพูสุดคิวท์ให้ Philips แล้ว! 🎀',
@@ -2659,6 +2894,7 @@
       btnNight.textContent = nightMode ? '☀️ โหมดกลางวัน' : '🌙 โหมดกลางคืน';
       btnNight.classList.toggle('active', nightMode);
       applyLightingTheme(); settingsMenu.classList.remove('open');
+      saveProgress();
       showToast('บรรยากาศห้อง', nightMode ? 'โหมดกลางคืนดาวระยิบระยับ ✨' : 'โหมดแสงแดดยามบ่ายแสนอบอุ่น ☀️');
     });
 
@@ -2691,7 +2927,9 @@
     btnMusic.addEventListener('click', () => {
       const nextMode = (Sound.musicMode + 1) % 4;
       Sound.setMusicMode(nextMode);
+      savedMusicMode = nextMode;
       syncMusicButton();
+      saveProgress();
       settingsMenu.classList.remove('open');
       const mNames = ['ปิดเพลงแล้ว', 'เปิดแผ่นเสียง Lo-Fi แล้ว 💿', 'เปิดเพลง Disco Party แล้ว 🪩', 'เปิดเพลงกล่องดนตรีแล้ว 🎵'];
       showToast(mNames[nextMode], nextMode > 0 ? 'เดินไปดูแผ่นเสียงหมุนข้างทีวีได้เลย!' : 'กลับสู่โหมดเงียบสงบ');
@@ -2706,23 +2944,56 @@
     btnMute.addEventListener('click', () => {
       Sound.init(); Sound.muted = !Sound.muted;
       btnMute.textContent = Sound.muted ? '🔇 เสียง: ปิด' : '🔊 เสียง: เปิด';
+      saveProgress();
       if (!Sound.muted) Sound.click();
     });
 
     document.getElementById('btn-help').addEventListener('click', () => {
       Sound.init(); Sound.click(); settingsMenu.classList.remove('open');
-      gameActive = false; document.getElementById('btn-play').textContent = 'เล่นต่อ';
+      gameActive = false;
+      updateStartScreenProgress();
+      document.getElementById('btn-play').textContent = 'เล่นต่อ';
       startModal.classList.remove('hidden');
     });
 
+    const resetConfirmModal = document.getElementById('reset-confirm-modal');
+    document.getElementById('btn-reset-progress').addEventListener('click', () => {
+      Sound.init(); Sound.click(); settingsMenu.classList.remove('open');
+      gameActive = false;
+      resetConfirmModal.classList.remove('hidden');
+    });
+    document.getElementById('btn-cancel-reset').addEventListener('click', () => {
+      Sound.click();
+      resetConfirmModal.classList.add('hidden');
+      gameActive = true;
+    });
+    document.getElementById('btn-confirm-reset').addEventListener('click', () => {
+      Sound.squeak();
+      resetConfirmModal.classList.add('hidden');
+      resetCollectibleProgress();
+      gameActive = true;
+      showToast('เริ่มเก็บใหม่แล้ว! 🔄', 'ขนมและดาวกลับมาพร้อมให้ Philips ออกผจญภัยอีกรอบ');
+    });
+
     document.getElementById('btn-play').addEventListener('click', () => {
-      Sound.init(); Sound.squeak(); startModal.classList.add('hidden'); gameActive = true;
+      Sound.init();
+      if (savedMusicMode > 0 && !Sound.musicTimer && !partyMode) {
+        Sound.setMusicMode(savedMusicMode);
+        syncMusicButton();
+      }
+      Sound.squeak();
+      startModal.classList.add('hidden');
+      gameActive = true;
+      qualityState.warmupLeft = 3.0;
+      resetQualitySampler();
     });
     document.getElementById('btn-keep-playing').addEventListener('click', () => {
       Sound.click(); tributeModal.classList.add('hidden'); gameActive = true;
     });
     document.getElementById('btn-replay').addEventListener('click', () => {
-      Sound.squeak(); tributeModal.classList.add('hidden'); resetPlayerAndToys(); buildCollectibles(); gameActive = true;
+      Sound.squeak(); tributeModal.classList.add('hidden');
+      resetCollectibleProgress();
+      gameActive = true;
       showToast('เริ่มรอบใหม่!', 'Philips พร้อมออกตะลุยหาขนมอีกรอบแล้ว!');
     });
 
@@ -2805,6 +3076,8 @@
       });
     }
 
+    const _camTargetLook = new THREE.Vector3();
+    const _camDesiredPos = new THREE.Vector3();
     function updateCamera(dt, moveMag) {
       if (camState.manualCooldown > 0) camState.manualCooldown -= dt;
       if (moveMag > 0.25 && camState.manualCooldown <= 0 && camPointerId === null && !miniGame.active) {
@@ -2815,15 +3088,16 @@
         camState.yaw += diff * Math.min(1, dt * 1.15);
       }
 
-      const targetLook = new THREE.Vector3(player.pos.x, player.pos.y + 0.48, player.pos.z);
-      camState.lookAt.lerp(targetLook, Math.min(1, dt * 10));
+      _camTargetLook.set(player.pos.x, player.pos.y + 0.48, player.pos.z);
+      camState.lookAt.lerp(_camTargetLook, Math.min(1, dt * 10));
       const horizDist = Math.cos(camState.pitch) * camState.targetDist;
       const vertDist = Math.sin(camState.pitch) * camState.targetDist;
-      const desiredPos = new THREE.Vector3(
+      _camDesiredPos.set(
         camState.lookAt.x + Math.sin(camState.yaw) * horizDist,
         camState.lookAt.y + vertDist,
         camState.lookAt.z + Math.cos(camState.yaw) * horizDist
       );
+      const desiredPos = _camDesiredPos;
 
       const dir = desiredPos.clone().sub(camState.lookAt);
       const maxDist = dir.length();
@@ -2916,11 +3190,16 @@
 
     let lastTime = performance.now(), rafId = null;
 
+    const _playerCheckVec = new THREE.Vector3();
+
     function animate(now) {
+      if (document.hidden) { rafId = null; return; }
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.max(0.001, (now - lastTime) / 1000);
+      const dt = Math.min(0.05, rawDt);
       lastTime = now;
       const elapsed = now * 0.001;
+      updateQualityScaler(rawDt);
 
       if (buddyCheerTimer > 0) buddyCheerTimer -= dt;
       if (happyHeartTrailTimer > 0) happyHeartTrailTimer -= dt;
@@ -3033,26 +3312,33 @@
           const sc = 1 + prog * 18; sniffRing.scale.set(sc, sc, 1); sniffRing.material.opacity = (1 - prog) * 0.65;
         } else sniffRing.material.opacity = 0;
 
+        _playerCheckVec.set(player.pos.x, player.pos.y + 0.22, player.pos.z);
         snacks.forEach(s => {
           if (s.collected) return;
           s.mesh.rotation.y += dt * 2.1; s.mesh.position.y = s.baseY + Math.sin(elapsed * 3.2 + s.phase) * 0.06;
           s.ring.material.opacity = sniffTimer > 0 ? 0.9 : 0.28; s.ring.scale.setScalar(sniffTimer > 0 ? 1.55 : 1.0);
-          if (s.mesh.position.distanceTo(new THREE.Vector3(player.pos.x, player.pos.y + 0.22, player.pos.z)) < 0.62) {
+          if (s.mesh.position.distanceTo(_playerCheckVec) < 0.62) {
             s.collected = true; s.mesh.visible = false; s.ring.visible = false;
             collectedSnacks++; carryingSnack = true; philips.mouthSnack.visible = true;
+            if (s.idx >= 0 && !collectedSnackIds.has(s.idx)) collectedSnackIds.add(s.idx);
+            saveProgress();
             Sound.snack(); updateHud();
             if (collectedSnacks === 1) showToast('คาบขนมได้แล้ว! 🌻', 'ลองคาบขนมกลับไปใส่ชามสีฟ้าในกรงเพื่อแบ่งให้เพื่อนๆ สิ!');
             checkCompletion();
           }
         });
 
+        _playerCheckVec.set(player.pos.x, player.pos.y + 0.25, player.pos.z);
         memoryStars.forEach(st => {
           if (st.collected) return;
           st.mesh.rotation.y += dt * 1.8; st.mesh.rotation.x = Math.sin(elapsed * 2) * 0.25;
           st.mesh.position.y = st.baseY + Math.sin(elapsed * 2.6) * 0.09;
-          if (st.mesh.position.distanceTo(new THREE.Vector3(player.pos.x, player.pos.y + 0.25, player.pos.z)) < 0.72) {
+          if (st.mesh.position.distanceTo(_playerCheckVec) < 0.72) {
             st.collected = true; st.mesh.visible = false; st.halo.visible = false;
-            collectedStars++; Sound.star(); updateHud(); showToast(st.title, st.text, true); checkCompletion();
+            collectedStars++;
+            if (st.idx >= 0 && !collectedStarIds.has(st.idx)) collectedStarIds.add(st.idx);
+            saveProgress();
+            Sound.star(); updateHud(); showToast(st.title, st.text, true); checkCompletion();
           }
         });
 
@@ -3080,24 +3366,50 @@
     function checkCompletion() {
       if (!tributeShown && collectedSnacks >= TOTAL_SNACKS && collectedStars >= TOTAL_STARS) {
         tributeShown = true;
+        saveProgress();
         setTimeout(() => { Sound.star(); gameActive = false; tributeModal.classList.remove('hidden'); }, 700);
       }
     }
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        Sound.pauseAll();
+        resetQualitySampler();
+        saveProgress();
+      } else if (!rafId) {
+        Sound.resumeAll();
+        resetQualitySampler();
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+      }
+    });
+
+    window.addEventListener('pagehide', () => {
+      saveProgress();
+    });
+
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
+      const cfg = QUALITY_TIERS[qualityState.tier];
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cfg.maxDpr));
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
     window.addEventListener('load', () => {
       resetPlayerAndToys();
       buildCollectibles();
+      loadProgress();
       applyLightingTheme();
+      updateStartScreenProgress();
       if (savedNotes.length > 0) savedNotes.slice(-3).forEach(() => spawnFloatingLantern(galCX, 1.0 + Math.random() * 2.5, 0));
       if (rafId) cancelAnimationFrame(rafId);
       lastTime = performance.now();
-      animate(lastTime);
+      if (!document.hidden) animate(lastTime);
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
     });
   })();
   </script>
